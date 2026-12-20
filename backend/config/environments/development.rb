@@ -1,8 +1,8 @@
 require "active_support/core_ext/integer/time"
 
 Rails.application.configure do
-  # The Vite dev server (docker compose service "web") proxies to us as host "api".
-  config.hosts << "api"
+  # The Vite dev server (docker compose service "frontend") proxies to us as host "backend".
+  config.hosts << "backend"
 
   # Settings specified here will take precedence over those in config/application.rb.
 

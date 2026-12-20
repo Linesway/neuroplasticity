@@ -1,7 +1,7 @@
 name: cortex
-# One command dev environment:  docker compose up
-#   API  -> http://localhost:3000
-#   Web  -> http://localhost:5173
+# Dev environment, from the repo root:  docker compose -f infra/docker-compose.yml up
+#   backend  -> http://localhost:3000
+#   frontend -> http://localhost:5173
 services:
   db:
     image: postgres:17
@@ -14,31 +14,31 @@ services:
       interval: 2s
       retries: 20
 
-  api:
-    build: { context: ./api, dockerfile: Dockerfile.dev }
+  backend:
+    build: { context: ../backend, dockerfile: Dockerfile.dev }
     command: bash -c "bundle check || bundle install; rm -f tmp/pids/server.pid; bin/rails db:prepare && bin/rails s -b 0.0.0.0"
     environment:
       DB_HOST: db
       RAILS_ENV: development
     volumes:
-      - ./api:/app
+      - ../backend:/app
       - bundle:/bundle
     ports: ["3000:3000"]
     depends_on:
       db: { condition: service_healthy }
 
-  web:
+  frontend:
     image: node:22
     working_dir: /web
     command: bash -c "npm install && npm run dev -- --host 0.0.0.0"
     environment:
-      VITE_API_PROXY: http://api:3000
+      VITE_API_PROXY: http://backend:3000
       VITE_POLL: "1"
     volumes:
-      - ./web:/web
+      - ../frontend:/web
       - node_modules:/web/node_modules
     ports: ["5173:5173"]
-    depends_on: [api]
+    depends_on: [backend]
 
 volumes:
   pgdata:

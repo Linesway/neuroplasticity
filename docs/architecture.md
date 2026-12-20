@@ -80,6 +80,6 @@ GET /window ──► decode one channel ──► slice [start_s, end_s) ──
 
 ## Operations
 
-- `docker compose up` starts Postgres, the API and the web dev server with hot reload.
+- `docker compose -f infra/docker-compose.yml up` starts Postgres, the API and the web dev server with hot reload.
 - `GET /up` is the health probe for a load balancer or orchestrator.
 - CI: API tests against a real Postgres service, RuboCop, Brakeman, `tsc`, Vitest, and a Vite build.

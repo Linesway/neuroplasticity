@@ -3,7 +3,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 // In dev, the browser talks only to Vite (5173); Vite forwards /api to Rails.
-// Same origin => no CORS config needed. In docker compose the API host is "api".
+// Same origin => no CORS config needed. In docker compose the API host is "backend".
 export default defineConfig({
   plugins: [react()],
   server: {

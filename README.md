@@ -26,9 +26,12 @@ lab's day-to-day systems:
 Requires only Docker.
 
 ```bash
-docker compose up                                   # db + api (:3000) + web (:5173)
-docker compose run --rm api bin/rails db:seed       # demo data
+docker compose -f infra/docker-compose.yml up                                   # db + backend (:3000) + frontend (:5173)
+docker compose -f infra/docker-compose.yml run --rm backend bin/rails db:seed       # demo data
 ```
+
+Tip: set `COMPOSE_FILE=infra/docker-compose.yml` in your shell (PowerShell: `$env:COMPOSE_FILE = "infra/docker-compose.yml"`)
+and you can drop the `-f infra/docker-compose.yml` from every command.
 
 Open http://localhost:5173 and sign in as `ada@lab.test` (scientist), `bob@lab.test` (engineer) or
 `admin@lab.test`, password `password`.
@@ -39,9 +42,9 @@ telemetry from three devices, and an implant BOM with open work orders.
 ## Tests
 
 ```bash
-docker compose run --rm -e RAILS_ENV=test api bin/rails db:prepare   # first time only
-docker compose run --rm -e RAILS_ENV=test api bin/rails test         # API tests
-cd web && npm install && npm test                                    # web tests
+docker compose -f infra/docker-compose.yml run --rm -e RAILS_ENV=test backend bin/rails db:prepare   # first time only
+docker compose -f infra/docker-compose.yml run --rm -e RAILS_ENV=test backend bin/rails test         # API tests
+cd frontend && npm install && npm test                                    # web tests
 ```
 
 CI runs the API tests against Postgres, RuboCop, Brakeman, the TypeScript check, the web tests and a
@@ -77,9 +80,10 @@ Recordings are interleaved little-endian int16 frames (`ch0 ch1 … chN-1`, repe
 ## Layout
 
 ```
-api/   Rails API: models, controllers, policies, services/neural (decode, stats, downsample), jobs
-web/   React app: typed API client, canvas signal plot, SVG telemetry charts
-docs/  architecture.md: design decisions and trade-offs
+backend/   Rails API: models, controllers, policies, services/neural (decode, stats, downsample), jobs
+frontend/  React app: typed API client, canvas signal plot, SVG telemetry charts
+docs/      architecture.md: design decisions and trade-offs
+infra/     docker-compose.yml for local dev
 ```
 
 See [docs/architecture.md](docs/architecture.md) for how the pieces fit together and why.

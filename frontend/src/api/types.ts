@@ -1,5 +1,5 @@
 // Types mirror the JSON the Rails controllers render. When you change a
-// serializer in api/app/controllers, change the type here too. (TODO: generate
+// serializer in backend/app/controllers, change the type here too. (TODO: generate
 // these from an OpenAPI spec so they can't drift.)
 
 export type Role = "scientist" | "engineer" | "admin";

@@ -4,7 +4,7 @@ on:
   pull_request:
 
 jobs:
-  api:
+  backend:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -17,30 +17,30 @@ jobs:
       RAILS_ENV: test
       DB_HOST: localhost
     defaults:
-      run: { working-directory: api }
+      run: { working-directory: backend }
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.4"
           bundler-cache: true
-          working-directory: api
+          working-directory: backend
       - run: bin/rails db:prepare
       - run: bin/rails test
       - run: bin/rubocop
       - run: bin/brakeman --no-pager --quiet
 
-  web:
+  frontend:
     runs-on: ubuntu-latest
     defaults:
-      run: { working-directory: web }
+      run: { working-directory: frontend }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
