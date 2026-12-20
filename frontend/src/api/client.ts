@@ -58,7 +58,21 @@ export async function request<T>(
   return data as T;
 }
 
+/** GET a binary response (e.g. a WAV file) with the same auth and error handling as request(). */
+export async function requestBlob(path: string, opts: { query?: Query; fetchImpl?: typeof fetch; token?: string | null } = {}): Promise<Blob> {
+  const token = opts.token !== undefined ? opts.token : tokenStore.get();
+  const res = await (opts.fetchImpl ?? fetch)(`/api${path}${toQueryString(opts.query)}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) {
+    const body = ((await res.json().catch(() => null)) as ApiErrorBody | null) ?? { error: String(res.status), message: res.statusText };
+    throw new ApiError(res.status, body);
+  }
+  return res.blob();
+}
+
 export const api = {
+  blob: (path: string, query?: Query) => requestBlob(path, { query }),
   get: <T>(path: string, query?: Query) => request<T>("GET", path, { query }),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, { body }),
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, { body }),

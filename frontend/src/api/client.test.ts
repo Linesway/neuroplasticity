@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiError, request, toQueryString } from "./client";
+import { ApiError, request, requestBlob, toQueryString } from "./client";
 
 // A fake fetch that records the call and returns a canned response.
 function fakeFetch(status: number, body: unknown) {
@@ -50,5 +50,18 @@ describe("request", () => {
   it("handles empty response bodies", async () => {
     const f = fakeFetch(204, undefined);
     expect(await request("POST", "/x", { fetchImpl: f.impl, token: null })).toBeNull();
+  });
+});
+
+describe("requestBlob", () => {
+  it("returns the response body as a Blob", async () => {
+    const fake = (async () => new Response(new Uint8Array([82, 73, 70, 70]), { status: 200 })) as typeof fetch;
+    const blob = await requestBlob("/recordings/1/audio", { query: { channel: 2 }, fetchImpl: fake, token: "t" });
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([82, 73, 70, 70]));
+  });
+
+  it("throws ApiError with the Rails error body on failure", async () => {
+    const fake = (async () => new Response(JSON.stringify({ error: "conflict", message: "recording is pending, not ready" }), { status: 409 })) as typeof fetch;
+    await expect(requestBlob("/recordings/1/audio", { fetchImpl: fake, token: null })).rejects.toMatchObject({ status: 409, message: "recording is pending, not ready" });
   });
 });

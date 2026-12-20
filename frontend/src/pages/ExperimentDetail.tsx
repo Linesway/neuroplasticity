@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api/client";
@@ -76,6 +76,7 @@ function RecordingPanel({ rec }: { rec: Recording }) {
             ))}
           </select>
         </label>
+        <ListenButton recId={rec.id} channel={channel} />
         <button onClick={() => setClamped(view[0] - span / 2, span)}>◀ Pan</button>
         <button onClick={() => setClamped(view[0] + span / 4, span / 2)}>Zoom in</button>
         <button onClick={() => setClamped(view[0] - span / 2, span * 2)}>Zoom out</button>
@@ -84,6 +85,52 @@ function RecordingPanel({ rec }: { rec: Recording }) {
       <SignalWindowView recId={rec.id} channel={channel} view={view} width={width - 2} />
       <StatsTable rec={rec} selected={channel} onSelect={setChannel} />
     </div>
+  );
+}
+
+/** Plays one channel as audio: background noise is a hiss, each spike a click. */
+function ListenButton({ recId, channel }: { recId: number; channel: number }) {
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const run = useRef(0); // bumps on stop, so a slow download can't start playing after you moved on
+  const [state, setState] = useState<"idle" | "loading" | "playing">("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  const stop = () => {
+    run.current++;
+    if (audio.current) {
+      audio.current.pause();
+      URL.revokeObjectURL(audio.current.src);
+      audio.current = null;
+    }
+    setState("idle");
+  };
+  useEffect(() => stop, [recId, channel]);
+
+  const play = async () => {
+    const mine = ++run.current;
+    setError(null);
+    setState("loading");
+    try {
+      const blob = await api.blob(`/recordings/${recId}/audio`, { channel });
+      if (mine !== run.current) return;
+      const a = new Audio(URL.createObjectURL(blob));
+      a.onended = stop;
+      audio.current = a;
+      await a.play();
+      setState("playing");
+    } catch (e) {
+      stop();
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  return (
+    <>
+      <button onClick={state === "playing" ? stop : play} disabled={state === "loading"} title="Play this channel as sound">
+        {state === "playing" ? "■ Stop" : state === "loading" ? "Loading…" : "▶ Listen"}
+      </button>
+      {error && <span className="error">{error}</span>}
+    </>
   );
 }
 

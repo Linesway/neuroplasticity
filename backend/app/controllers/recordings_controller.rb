@@ -51,6 +51,18 @@ class RecordingsController < ApplicationController
     }
   end
 
+  # GET /api/recordings/:id/audio?channel=0
+  # One channel as a WAV file, volume-normalized so spikes are audible.
+  def audio
+    recording = Recording.find(params[:id])
+    return render_error(:conflict, "recording is #{recording.status}, not ready") unless recording.ready?
+
+    channel = int_param(:channel, default: 0, range: 0...recording.channel_count)
+    samples = Neural::Decoder.decode_channel(recording.raw_data, recording.channel_count, channel)
+    send_data Neural::Wav.encode(samples, recording.sample_rate_hz),
+              type: "audio/wav", disposition: "inline", filename: "recording-#{recording.id}-ch#{channel}.wav"
+  end
+
   def self.serialize(r)
     r.slice(:id, :experiment_id, :channel_count, :sample_rate_hz, :status, :duration_s, :stats, :error, :created_at)
   end

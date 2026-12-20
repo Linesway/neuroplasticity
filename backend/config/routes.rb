@@ -13,6 +13,7 @@ Rails.application.routes.draw do
     end
     resources :recordings, only: :show do
       get :window, on: :member
+      get :audio, on: :member
     end
 
     # Telemetry

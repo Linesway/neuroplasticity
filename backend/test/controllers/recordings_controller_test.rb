@@ -64,4 +64,25 @@ class RecordingsControllerTest < ActionDispatch::IntegrationTest
     get "/api/recordings/#{rec.id}/window", params: { start_s: 1, end_s: 0.5 }, headers: auth(@owner)
     assert_response :bad_request
   end
+
+  test "audio returns one channel as a WAV file" do
+    rec = create_recording(experiment: @experiment, channels: [[1, 2, 3, 4], [0, 50, -100, 0]])
+    ProcessRecordingJob.perform_now(rec.id)
+    get "/api/recordings/#{rec.id}/audio", params: { channel: 1 }, headers: auth(@owner)
+    assert_response :ok
+    assert_equal "audio/wav", response.media_type
+    assert_equal "RIFF", response.body.byteslice(0, 4)
+    assert_equal [0, Neural::Wav::PEAK / 2, -Neural::Wav::PEAK, 0], response.body.byteslice(44..).unpack("s<*")
+  end
+
+  test "audio needs a ready recording, a valid channel and a login" do
+    rec = create_recording(experiment: @experiment)
+    get "/api/recordings/#{rec.id}/audio", headers: auth(@owner)
+    assert_response :conflict
+    ProcessRecordingJob.perform_now(rec.id)
+    get "/api/recordings/#{rec.id}/audio", params: { channel: 2 }, headers: auth(@owner)
+    assert_response :bad_request
+    get "/api/recordings/#{rec.id}/audio"
+    assert_response :unauthorized
+  end
 end
