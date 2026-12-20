@@ -1,0 +1,21 @@
+# Connection settings come from env vars so the same file works on your
+# laptop (localhost) and inside docker compose (host "db").
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  host: <%= ENV.fetch("DB_HOST", "localhost") %>
+  username: <%= ENV.fetch("DB_USER", "postgres") %>
+  password: <%= ENV.fetch("DB_PASSWORD", "postgres") %>
+  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+
+development:
+  <<: *default
+  database: cortex_development
+
+test:
+  <<: *default
+  database: cortex_test
+
+production:
+  <<: *default
+  url: <%= ENV["DATABASE_URL"] %>

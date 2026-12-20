@@ -1,0 +1,19 @@
+# Ruby / Rails
+api/log/*
+api/tmp/*
+api/storage/*
+api/.bundle
+api/config/master.key
+api/config/credentials/*.key
+!api/log/.keep
+!api/tmp/.keep
+# Node
+web/node_modules
+web/dist
+web/*.tsbuildinfo
+# misc
+.env
+*.bin
+.DS_Store
+# local notes
+private/

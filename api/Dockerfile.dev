@@ -1,0 +1,7 @@
+# Dev image: code is bind-mounted, gems live in a named volume.
+FROM ruby:3.4
+RUN apt-get update -qq && apt-get install -y --no-install-recommends libpq-dev postgresql-client && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+ENV BUNDLE_PATH=/bundle
+COPY Gemfile Gemfile.lock ./
+RUN bundle install

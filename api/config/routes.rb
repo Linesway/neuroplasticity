@@ -1,0 +1,34 @@
+Rails.application.routes.draw do
+  # Liveness probe for load balancers / k8s. Returns 200 if the app boots.
+  get "up" => "rails/health#show", as: :rails_health_check
+
+  scope :api, defaults: { format: :json } do
+    post "login", to: "auth#login"
+    get "me", to: "auth#me"
+
+    # Lab data + neural recordings
+    resources :subjects, only: %i[index show create]
+    resources :experiments, only: %i[index show create update] do
+      resources :recordings, only: %i[index create]
+    end
+    resources :recordings, only: :show do
+      get :window, on: :member
+    end
+
+    # Telemetry
+    post "telemetry", to: "telemetry#ingest"
+    get "telemetry/aggregate", to: "telemetry#aggregate"
+    get "telemetry/series", to: "telemetry#series"
+
+    # ERP
+    resources :parts, only: %i[index show create] do
+      get :requirements, on: :member
+    end
+    resources :work_orders, only: %i[index show create] do
+      post :transition, on: :member
+    end
+
+    # Lab systems
+    get "activity", to: "activity#index"
+  end
+end
