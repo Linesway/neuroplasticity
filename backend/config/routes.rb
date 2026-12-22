@@ -3,12 +3,15 @@ Rails.application.routes.draw do
   get "up" => "rails/health#show", as: :rails_health_check
 
   scope :api, defaults: { format: :json } do
+    get "openapi.json", to: "docs#openapi", as: :openapi
     post "login", to: "auth#login"
     get "me", to: "auth#me"
+    get "search", to: "search#index"
 
     # Lab data + neural recordings
-    resources :subjects, only: %i[index show create]
+    resources :subjects, only: %i[index show create update]
     resources :experiments, only: %i[index show create update] do
+      get :trials, on: :member
       resources :recordings, only: %i[index create]
     end
     resources :recordings, only: :show do
@@ -31,5 +34,13 @@ Rails.application.routes.draw do
 
     # Lab systems
     get "activity", to: "activity#index"
+
+    # Cross-session analytics
+    scope :analytics, controller: :analytics do
+      get :overview
+      get :stability
+      get :heatmap
+      get :behavior
+    end
   end
 end

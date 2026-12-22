@@ -9,6 +9,11 @@ backend/config/credentials/*.key
 frontend/node_modules
 frontend/dist
 frontend/*.tsbuildinfo
+# real datasets are downloaded, never committed (see data/README.md)
+data/*
+!data/README.md
+tools/**/.venv/
+__pycache__/
 # misc
 .env
 *.bin

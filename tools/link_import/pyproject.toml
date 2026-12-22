@@ -1,0 +1,6 @@
+[project]
+name = "link-import"
+version = "0.1.0"
+description = "Convert DANDI 001201 (LINK) NWB sessions into Cortex import bundles"
+requires-python = ">=3.11"
+dependencies = ["h5py>=3.10", "numpy>=1.26"]

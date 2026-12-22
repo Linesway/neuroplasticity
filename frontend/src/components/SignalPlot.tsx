@@ -80,7 +80,7 @@ export function SignalPlot({ win, width, height = 220 }: { win: SignalWindow; wi
           setHover(px < 0 || px > plotW ? null : bucketAt(px, plotW, n));
         }}
         onMouseLeave={() => setHover(null)}
-        aria-label={`Channel ${win.channel} signal, ${win.start_s}s to ${win.end_s}s`}
+        aria-label={`${win.channel_name} signal, ${win.start_s}s to ${win.end_s}s`}
         role="img"
       />
       {hovered && (
@@ -88,7 +88,9 @@ export function SignalPlot({ win, width, height = 220 }: { win: SignalWindow; wi
           <div className="crosshair" style={{ left: hoverX, top: MARGIN.top, height: plotH }} />
           <div className="tooltip" style={{ left: Math.min(hoverX + 10, width - 150), top: MARGIN.top }}>
             <strong>{hoverT.toFixed(4)} s</strong>
-            <span>min {hovered[0]} µV · max {hovered[1]} µV</span>
+            <span>
+              min {hovered[0]} {win.units} · max {hovered[1]} {win.units}
+            </span>
           </div>
         </>
       )}

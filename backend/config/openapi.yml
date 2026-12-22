@@ -1,0 +1,381 @@
+openapi: 3.1.0
+info:
+  title: Cortex API
+  version: "1.0"
+  description: |
+    Lab data platform for implanted-electrode research: subjects, sessions, multi-channel neural
+    recordings, analytics, device telemetry and implant manufacturing (ERP).
+    Every endpoint except login and this spec needs `Authorization: Bearer <token>` (get one from POST /api/login).
+    Errors always look like `{ "error": "not_found", "message": "...", "details": {...} }`.
+servers:
+  - url: /api
+security:
+  - bearer: []
+tags:
+  - { name: Auth }
+  - { name: Search }
+  - { name: Subjects, description: Research subjects and their implanted electrodes }
+  - { name: Experiments, description: Sessions, their trials and recordings }
+  - { name: Recordings, description: Multi-channel neural data, stored as interleaved int16 }
+  - { name: Analytics, description: Cross-session aggregates computed in Postgres }
+  - { name: Telemetry, description: Implant device metrics }
+  - { name: ERP, description: Parts, bills of materials and work orders }
+  - { name: Activity, description: Append-only audit log }
+  - { name: Meta }
+
+paths:
+  /openapi.json:
+    get:
+      tags: [Meta]
+      summary: This document
+      security: []
+      responses: { "200": { description: OpenAPI 3.1 spec } }
+
+  /login:
+    post:
+      tags: [Auth]
+      summary: Exchange email + password for an API token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties: { email: { type: string }, password: { type: string } }
+            example: { email: ada@lab.test, password: password }
+      responses:
+        "200": { description: "{ token, user }" }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /me:
+    get:
+      tags: [Auth]
+      summary: The user the token belongs to
+      responses: { "200": { description: "{ id, name, email, role }" }, "401": { $ref: "#/components/responses/Error" } }
+
+  /search:
+    get:
+      tags: [Search]
+      summary: Global search across subjects, experiments, recordings, parts and work orders
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string }, example: "2021" }
+      responses: { "200": { description: "{ query, results: [{ type, id, title, subtitle, path }], took_ms }" } }
+
+  /subjects:
+    get:
+      tags: [Subjects]
+      summary: List subjects with experiment and electrode counts
+      responses: { "200": { description: Array of subjects } }
+    post:
+      tags: [Subjects]
+      summary: Create a subject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SubjectInput" }
+            example: { subject: { name: Pager, species: macaque, sex: M, implanted_on: "2024-05-01" } }
+      responses: { "201": { description: Created subject }, "422": { $ref: "#/components/responses/Error" } }
+
+  /subjects/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Subjects]
+      summary: One subject, with its electrode map (latest impedance and firing rate per site)
+      responses: { "200": { description: Subject }, "404": { $ref: "#/components/responses/Error" } }
+    patch:
+      tags: [Subjects]
+      summary: Update a subject (scientists and admins)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SubjectInput" }
+            example: { subject: { notes: "Arrays explanted 2024-01" } }
+      responses: { "200": { description: Updated subject }, "403": { $ref: "#/components/responses/Error" }, "422": { $ref: "#/components/responses/Error" } }
+
+  /experiments:
+    get:
+      tags: [Experiments]
+      summary: Paginated sessions, newest first
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: Title contains }
+        - { name: status, in: query, schema: { type: string, enum: [planned, running, completed, aborted] } }
+        - { name: subject_id, in: query, schema: { type: integer } }
+        - { name: mine, in: query, schema: { type: string, enum: ["1"] } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: per_page, in: query, schema: { type: integer, default: 25, maximum: 100 } }
+      responses: { "200": { description: "{ data: [...], meta: { page, per_page, total } }" }, "400": { $ref: "#/components/responses/Error" } }
+    post:
+      tags: [Experiments]
+      summary: Create an experiment owned by the caller
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExperimentInput" }
+            example: { experiment: { subject_id: 1, title: "Impedance check", status: planned, performed_on: "2026-12-21" } }
+      responses: { "201": { description: Created experiment }, "422": { $ref: "#/components/responses/Error" } }
+
+  /experiments/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Experiments]
+      summary: One experiment with its recordings, trial summary and the caller's permissions
+      responses: { "200": { description: Experiment }, "404": { $ref: "#/components/responses/Error" } }
+    patch:
+      tags: [Experiments]
+      summary: Update (owner or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExperimentInput" }
+            example: { experiment: { status: completed } }
+      responses: { "200": { description: Updated }, "403": { $ref: "#/components/responses/Error" }, "422": { $ref: "#/components/responses/Error" } }
+
+  /experiments/{id}/trials:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Experiments]
+      summary: Behavioural trials of a session (finger targets and timing)
+      responses: { "200": { description: "Array of { number, start_s, stop_s, duration_s, index_target, mrs_target, ... }" } }
+
+  /experiments/{experiment_id}/recordings:
+    parameters:
+      - { name: experiment_id, in: path, required: true, schema: { type: integer }, example: 1 }
+    get:
+      tags: [Recordings]
+      summary: Recordings of an experiment (metadata and per-channel stats, never raw bytes)
+      responses: { "200": { description: Array of recordings } }
+    post:
+      tags: [Recordings]
+      summary: Upload a recording (owner or admin). Processing runs in the background; poll until status is ready.
+      parameters:
+        - { name: channel_count, in: query, schema: { type: integer }, description: Required for raw uploads }
+        - { name: sample_rate_hz, in: query, schema: { type: integer }, description: Required for raw uploads }
+      requestBody:
+        required: true
+        content:
+          audio/wav:
+            schema: { type: string, format: binary, description: 16-bit PCM; channels and rate come from the header }
+          application/octet-stream:
+            schema: { type: string, format: binary, description: Interleaved little-endian int16 frames }
+      responses:
+        "202": { description: Accepted, status pending }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /recordings/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Recordings]
+      summary: Recording metadata and per-channel stats
+      responses: { "200": { description: Recording } }
+
+  /recordings/{id}/window:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Recordings]
+      summary: Min/max envelope of one channel over a time window, in physical units
+      parameters:
+        - { name: channel, in: query, schema: { type: integer, default: 0 }, example: 0 }
+        - { name: start_s, in: query, schema: { type: number, default: 0 }, example: 0 }
+        - { name: end_s, in: query, schema: { type: number }, example: 30 }
+        - { name: points, in: query, schema: { type: integer, default: 1000, minimum: 10, maximum: 5000 }, example: 200 }
+      responses: { "200": { description: "{ buckets: [[min, max], ...], units, sample_count, ... }" }, "409": { $ref: "#/components/responses/Error" } }
+
+  /recordings/{id}/audio:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Recordings]
+      summary: One channel as a WAV file. Spike-count recordings are sonified as one click per spike.
+      parameters:
+        - { name: channel, in: query, schema: { type: integer, default: 0 }, example: 0 }
+        - { name: start_s, in: query, schema: { type: number, default: 0 } }
+        - { name: end_s, in: query, schema: { type: number }, description: "Binned recordings: at most 60 s, default 30 s" }
+      responses:
+        "200": { description: WAV audio, content: { audio/wav: { schema: { type: string, format: binary } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /analytics/overview:
+    get:
+      tags: [Analytics]
+      summary: Totals across the whole database
+      responses: { "200": { description: Counts, hours of neural data, date range } }
+
+  /analytics/stability:
+    get:
+      tags: [Analytics]
+      summary: Per-session channel health (active channels, firing rate, spiking band power, impedance)
+      parameters: [{ $ref: "#/components/parameters/SubjectId" }]
+      responses: { "200": { description: "{ subject, silent_rate_hz, sessions: [...] }" } }
+
+  /analytics/heatmap:
+    get:
+      tags: [Analytics]
+      summary: Sessions × channels matrix of one metric
+      parameters:
+        - { $ref: "#/components/parameters/SubjectId" }
+        - { name: metric, in: query, schema: { type: string, enum: [spike_rate_hz, sbp_uv, impedance_kohm], default: spike_rate_hz } }
+      responses: { "200": { description: "{ metric, units, channels, sessions, values: [[...]] }" }, "400": { $ref: "#/components/responses/Error" } }
+
+  /analytics/behavior:
+    get:
+      tags: [Analytics]
+      summary: Per-session task performance (trial count, timeouts, median and p90 trial time)
+      parameters: [{ $ref: "#/components/parameters/SubjectId" }]
+      responses: { "200": { description: "{ subject, sessions: [...] }" } }
+
+  /telemetry:
+    post:
+      tags: [Telemetry]
+      summary: Ingest a batch of readings (idempotent upsert)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { readings: [{ device_id: implant-001, metric: temp_c, value: 37.1, recorded_at: "2026-12-21T12:00:00Z" }] }
+      responses: { "201": { description: "{ ingested }" }, "422": { $ref: "#/components/responses/Error" } }
+
+  /telemetry/series:
+    get:
+      tags: [Telemetry]
+      summary: Every (device, metric) pair that has data
+      responses: { "200": { description: "Array of { device_id, metric }" } }
+
+  /telemetry/aggregate:
+    get:
+      tags: [Telemetry]
+      summary: Time-bucketed avg/min/max of one series
+      parameters:
+        - { name: device_id, in: query, required: true, schema: { type: string }, example: implant-001 }
+        - { name: metric, in: query, required: true, schema: { type: string }, example: temp_c }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: bucket, in: query, schema: { type: string, enum: [minute, hour, day], default: hour } }
+      responses: { "200": { description: Buckets }, "400": { $ref: "#/components/responses/Error" } }
+
+  /parts:
+    get:
+      tags: [ERP]
+      summary: Parts with their direct BOM components
+      responses: { "200": { description: Array of parts } }
+    post:
+      tags: [ERP]
+      summary: Create a part (engineers and admins)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { part: { sku: CABLE-01, name: "Percutaneous cable", quantity_on_hand: 12 } }
+      responses: { "201": { description: Created }, "403": { $ref: "#/components/responses/Error" } }
+
+  /parts/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [ERP]
+      summary: One part
+      responses: { "200": { description: Part } }
+
+  /parts/{id}/requirements:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [ERP]
+      summary: Recursive BOM explosion into leaf parts, with shortages
+      parameters:
+        - { name: quantity, in: query, schema: { type: integer, default: 1 }, example: 2 }
+      responses: { "200": { description: Requirements } }
+
+  /work_orders:
+    get:
+      tags: [ERP]
+      summary: Work orders, newest first
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [draft, released, in_progress, completed, cancelled] } }
+      responses: { "200": { description: Array of work orders } }
+    post:
+      tags: [ERP]
+      summary: Create a work order (engineers and admins)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { work_order: { part_id: 1, quantity: 1 } }
+      responses: { "201": { description: Created }, "403": { $ref: "#/components/responses/Error" } }
+
+  /work_orders/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [ERP]
+      summary: One work order
+      responses: { "200": { description: Work order } }
+
+  /work_orders/{id}/transition:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [ERP]
+      summary: Move a work order through its state machine; completing consumes inventory atomically
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { to: released }
+      responses: { "200": { description: Updated }, "409": { $ref: "#/components/responses/Error" }, "422": { $ref: "#/components/responses/Error" } }
+
+  /activity:
+    get:
+      tags: [Activity]
+      summary: Audit log, keyset-paginated (pass next_cursor as before)
+      parameters:
+        - { name: before, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+        - { name: target_type, in: query, schema: { type: string }, example: Experiment }
+        - { name: target_id, in: query, schema: { type: integer } }
+      responses: { "200": { description: "{ data: [...], next_cursor }" } }
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: integer }, example: 1 }
+    SubjectId: { name: subject_id, in: query, schema: { type: integer }, description: Defaults to the subject with the most sessions }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error, message]
+            properties: { error: { type: string }, message: { type: string }, details: {} }
+  schemas:
+    SubjectInput:
+      type: object
+      properties:
+        subject:
+          type: object
+          properties:
+            name: { type: string }
+            species: { type: string, enum: [pig, sheep, macaque, human] }
+            sex: { type: string, enum: [M, F, U] }
+            born_on: { type: string, format: date }
+            implanted_on: { type: string, format: date }
+            notes: { type: string }
+    ExperimentInput:
+      type: object
+      properties:
+        experiment:
+          type: object
+          properties:
+            subject_id: { type: integer }
+            title: { type: string }
+            status: { type: string, enum: [planned, running, completed, aborted] }
+            performed_on: { type: string, format: date }
+            task: { type: string }
+            notes: { type: string }

@@ -3,6 +3,7 @@ class ApplicationController < ActionController::API
 
   class BadRequest < StandardError; end
   class Forbidden < StandardError; end
+  class Conflict < StandardError; end
 
   before_action :authenticate!
 
@@ -11,6 +12,7 @@ class ApplicationController < ActionController::API
   rescue_from(ActiveRecord::RecordInvalid) { |e| render_error(:unprocessable_entity, "validation failed", details: e.record.errors.to_hash(true)) }
   rescue_from(ActionController::ParameterMissing, BadRequest) { |e| render_error(:bad_request, e.message) }
   rescue_from(Forbidden) { |e| render_error(:forbidden, e.message) }
+  rescue_from(Conflict) { |e| render_error(:conflict, e.message) }
 
   attr_reader :current_user
 

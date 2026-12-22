@@ -71,6 +71,28 @@ export async function requestBlob(path: string, opts: { query?: Query; fetchImpl
   return res.blob();
 }
 
+/**
+ * POST a file as the raw request body, reporting upload progress (fetch can't, XHR can).
+ * Same auth and error shape as request().
+ */
+export function upload<T>(path: string, file: Blob, opts: { query?: Query; onProgress?: (fraction: number) => void } = {}): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api${path}${toQueryString(opts.query)}`);
+    const token = tokenStore.get();
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    xhr.upload.onprogress = (e) => e.lengthComputable && opts.onProgress?.(e.loaded / e.total);
+    xhr.onerror = () => reject(new ApiError(0, { error: "network", message: "upload failed: network error" }));
+    xhr.onload = () => {
+      const data: unknown = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data as T);
+      else reject(new ApiError(xhr.status, (data as ApiErrorBody | null) ?? { error: String(xhr.status), message: xhr.statusText }));
+    };
+    xhr.send(file);
+  });
+}
+
 export const api = {
   blob: (path: string, query?: Query) => requestBlob(path, { query }),
   get: <T>(path: string, query?: Query) => request<T>("GET", path, { query }),

@@ -22,6 +22,7 @@ services:
       RAILS_ENV: development
     volumes:
       - ../backend:/app
+      - ../data:/data:ro
       - bundle:/bundle
     ports: ["3000:3000"]
     depends_on:

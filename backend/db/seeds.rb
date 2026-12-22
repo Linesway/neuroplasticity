@@ -1,4 +1,5 @@
-# Realistic-ish demo data. Run with:  docker compose run --rm api bin/rails db:seed
+# Dev data: real neural sessions (if imported) + demo telemetry and ERP. Run with:
+#   docker compose -f infra/docker-compose.yml exec backend bin/rails db:seed
 # Idempotent: safe to run twice. Never runs in test (db:prepare seeds new databases).
 return if Rails.env.test?
 
@@ -10,51 +11,14 @@ users = {
   root: User.find_or_create_by!(email: "admin@lab.test") { |u| u.assign_attributes(name: "Admin", role: "admin", password: "password") }
 }
 
-subjects = [%w[Juniper macaque], %w[Clover pig], %w[Maple pig]].map do |name, species|
-  Subject.find_or_create_by!(name:) { |s| s.assign_attributes(species:, implanted_on: Date.current - rand(30..400)) }
-end
-
-experiments = [
-  ["Center-out cursor task, day 12", "running"],
-  ["Baseline impedance + noise floor", "completed"],
-  ["Motor imagery calibration", "planned"]
-].each_with_index.map do |(title, status), i|
-  Experiment.find_or_create_by!(title:) { |e| e.assign_attributes(subject: subjects[i % subjects.size], owner: users[:ada], status:) }
-end
-
-# ---- Synthetic neural recording --------------------------------------------
-# 16 channels @ 20 kHz for 3 s. Each channel: gaussian noise + a few neurons
-# firing at different rates, each with a biphasic spike waveform. Channel 15
-# is a "dead" electrode (flat line) so the stats page has something to flag.
-def synth_recording(channels:, rate:, seconds:)
-  n = rate * seconds
-  rng = Random.new(42)
-  gauss = -> { Math.sqrt(-2 * Math.log(1 - rng.rand)) * Math.cos(2 * Math::PI * rng.rand) }
-  waveform = [0, -40, -120, -200, -150, -60, 20, 60, 70, 55, 35, 18, 8, 3] # ~0.7 ms at 20 kHz
-  data = Array.new(channels) do |c|
-    next Array.new(n, 0) if c == channels - 1
-
-    sig = Array.new(n) { (gauss.call * 12).round }
-    rate_hz = 5 + (c * 3) # channel c's neuron fires at 5..50 Hz
-    t = 0
-    loop do
-      t += (-Math.log(1 - rng.rand) / rate_hz * rate).ceil + 20 # Poisson process + refractory
-      break if t + waveform.size >= n
-
-      amp = 0.7 + rng.rand * 0.6
-      waveform.each_with_index { |w, k| sig[t + k] += (w * amp).round }
-    end
-    sig.map { |x| x.clamp(-32_768, 32_767) }
-  end
-  data.transpose.flatten.pack("s<*")
-end
-
-exp = experiments.first
-if exp.recordings.none?
-  print "  generating synthetic recording (16ch x 20kHz x 3s)... "
-  rec = exp.recordings.create!(channel_count: 16, sample_rate_hz: 20_000, raw_data: synth_recording(channels: 16, rate: 20_000, seconds: 3))
-  ProcessRecordingJob.perform_now(rec.id)
-  puts rec.reload.status
+# ---- Neural data: real sessions from DANDI 001201 (LINK) -------------------
+# Bundles are made by tools/link_import and mounted at /data/link (see data/README.md).
+link_dir = ENV.fetch("LINK_DIR", "/data/link")
+if Dir.exist?(link_dir) && Dir.children(link_dir).any?
+  puts "  importing LINK sessions from #{link_dir}"
+  Datasets::LinkImporter.new(link_dir, log: $stdout).call
+else
+  puts "  no LINK bundles in #{link_dir}: skipping neural data (see data/README.md)"
 end
 
 # ---- Telemetry: 3 implants x 3 metrics x 48 h at 1/min ---------------------
